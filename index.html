@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini Soccer Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #222;
+            font-family: 'DM Sans', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            color: white;
+            overflow: hidden;
+        }
+
+        #scoreboard {
+            font-size: 24px;
+            margin-bottom: 10px;
+            font-weight: bold;
+            background: rgba(0,0,0,0.5);
+            padding: 10px 20px;
+            border-radius: 20px;
+            border: 1px solid #444;
+        }
+
+        #blue-score { color: #3498db; }
+        #red-score { color: #e74c3c; }
+
+        canvas {
+            background: #27ae60;
+            border: 5px solid #fff;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border-radius: 5px;
+        }
+
+        .controls-info {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #aaa;
+            text-align: center;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="scoreboard">
+        🔵 <span id="blue-score">0</span> : <span id="red-score">0</span> 🔴
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+    <div class="controls-info">
+        <strong>Boshqaruv:</strong> Yo'nalish tugmalari (W, A, S, D) yoki (⬅️, ⬆️, ⬇️, ➡️) orqali yugurasiz.<br>
+        To'pga shunchaki urilsangiz, u dumalab ketadi. Darvozalarga gol uring!
+    </div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const blueScoreEl = document.getElementById("blue-score");
+    const redScoreEl = document.getElementById("red-score");
+
+    // Hisoblar
+    let score = { blue: 0, red: 0 };
+
+    // Tugmalarni kuzatish
+    const keys = {};
+    window.addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+    window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+    // Darvoza o'lchamlari
+    const goalHeight = 120;
+    const goalY = (canvas.height - goalHeight) / 2;
+
+    // O'yin obyektlari
+    const ball = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        radius: 12,
+        vx: 0,
+        vy: 0,
+        friction: 0.98
+    };
+
+    const player1 = { // SIZ (Ko'k)
+        x: 150,
+        y: canvas.height / 2,
+        radius: 20,
+        speed: 4,
+        color: "#3498db"
+    };
+
+    const player2 = { // BOT (Qizil)
+        x: canvas.width - 150,
+        y: canvas.height / 2,
+        radius: 20,
+        speed: 3.2, // Biroz sekinroq, yutish oson bo'lishi uchun
+        color: "#e74c3c"
+    };
+
+    // To'pni va o'yinchilarni markazga qaytarish (Gol bo'lganda)
+    function resetPositions() {
+        ball.x = canvas.width / 2;
+        ball.y = canvas.height / 2;
+        ball.vx = 0;
+        ball.vy = 0;
+
+        player1.x = 150;
+        player1.y = canvas.height / 2;
+
+        player2.x = canvas.width - 150;
+        player2.y = canvas.height / 2;
+    }
+
+    // To'qnashuvni tekshirish (O'yinchi va To'p)
+    function handleCollision(player, ball) {
+        let dx = ball.x - player.x;
+        let dy = ball.y - player.y;
+        let distance = Math.sqrt(dx * dx + dy * dy);
+        let minDistance = player.radius + ball.radius;
+
+        if (distance < minDistance) {
+            // To'pni itarish yo'nalishi
+            let angle = Math.atan2(dy, dx);
+            
+            // To'pni o'yinchi ichiga kirib ketishidan to'xtatish
+            ball.x = player.x + Math.cos(angle) * minDistance;
+            ball.y = player.y + Math.sin(angle) * minDistance;
+
+            // Tezlik berish
+            ball.vx = Math.cos(angle) * 7;
+            ball.vy = Math.sin(angle) * 7;
+        }
+    }
+
+    // O'yin mantiqi (Yangilanish)
+    function update() {
+        // --- 1. O'yinchini Boshqarish ---
+        if (keys['w'] || keys['arrowup']) player1.y -= player1.speed;
+        if (keys['s'] || keys['arrowdown']) player1.y += player1.speed;
+        if (keys['a'] || keys['arrowleft']) player1.x -= player1.speed;
+        if (keys['d'] || keys['arrowright']) player1.x += player1.speed;
+
+        // --- 2. AI (Bot) Harakati ---
+        // Bot har doim to'p tomonga qarab yuradi
+        if (player2.y < ball.y - 10) player2.y += player2.speed;
+        if (player2.y > ball.y + 10) player2.y -= player2.speed;
+        if (player2.x < ball.x - 10) player2.x += player2.speed;
+        if (player2.x > ball.x + 10) player2.x -= player2.speed;
+
+        // --- 3. Chegaralarni tekshirish (O'yinchilar uchun) ---
+        [player1, player2].forEach(p => {
+            if (p.x < p.radius) p.x = p.radius;
+            if (p.x > canvas.width - p.radius) p.x = canvas.width - p.radius;
+            if (p.y < p.radius) p.y = p.radius;
+            if (p.y > canvas.height - p.radius) p.y = canvas.height - p.radius;
+        });
+
+        // --- 4. To'p Fizikasi ---
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+        ball.vx *= ball.friction;
+        ball.vy *= ball.friction;
+
+        // To'qnashuvlar
+        handleCollision(player1, ball);
+        handleCollision(player2, ball);
+
+        // To'p devorlarga urilishi (Darvoza qismidan tashqari)
+        if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+            ball.vy = -ball.vy;
+        }
+
+        // Yon devorlar (Darvoza bor joyda qaytmaydi, qolgan joyda qaytadi)
+        if (ball.x - ball.radius < 0) {
+            if (ball.y > goalY && ball.y < goalY + goalHeight) {
+                // RED GOL URDY!
+                score.red++;
+                redScoreEl.innerText = score.red;
+                resetPositions();
+            } else {
+                ball.vx = -ball.vx;
+                ball.x = ball.radius;
+            }
+        }
+
+        if (ball.x + ball.radius > canvas.width) {
+            if (ball.y > goalY && ball.y < goalY + goalHeight) {
+                // BLUE GOL URDY!
+                score.blue++;
+                blueScoreEl.innerText = score.blue;
+                resetPositions();
+            } else {
+                ball.vx = -ball.vx;
+                ball.x = canvas.width - ball.radius;
+            }
+        }
+    }
+
+    // Grafikani chizish
+    function draw() {
+        // Maydon (Yashil)
+        ctx.fillStyle = "#27ae60";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Maydon o'rtasidagi chiziq va aylana
+        ctx.strokeStyle = "rgba(255,255,255,0.6)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 2, 0);
+        ctx.lineTo(canvas.width / 2, canvas.height);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(canvas.width / 2, canvas.height / 2, 70, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Darvozalarni chizish (Chap va O'ng)
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, goalY, 10, goalHeight);
+        ctx.fillRect(canvas.width - 10, goalY, 10, goalHeight);
+
+        // O'yinchi 1 (Ko'k)
+        ctx.fillStyle = player1.color;
+        ctx.beginPath();
+        ctx.arc(player1.x, player1.y, player1.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+
+        // O'yinchi 2 (Qizil)
+        ctx.fillStyle = player2.color;
+        ctx.beginPath();
+        ctx.arc(player2.x, player2.y, player2.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+
+        // To'p (Oq va Qora chiziqli ko'rinishda)
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+
+    // O'yin sikli
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // O'yinni boshlash
+    gameLoop();
+</script>
+</body>
+</html>
